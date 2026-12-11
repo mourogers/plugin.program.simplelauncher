@@ -265,18 +265,18 @@ class SimpleLauncher:
         title = dialog.input("Enter program title")
         if not title:
             return
+        # The two required fields come first. The rest can be skipped.
+        path = dialog.browse(1, "Select program", "files")
+        if not path:
+            return
         year = dialog.input("Enter year")
         description = dialog.input("Enter description")
         image = dialog.browse(2, "Select thumbnail image", "files", ".jpg|.png")
         fanart = dialog.browse(2, "Select fanart image", "files", ".jpg|.png")
         clearlogo = dialog.browse(2, "Select clearlogo image", "files", ".png")
-        path = dialog.browse(1, "Select program", "files")
 
-        if title and path:
-            self.add_program(title, year, description, image, fanart, clearlogo, path)
-            xbmcgui.Dialog().notification("Success", f"Added program: {title}", xbmcgui.NOTIFICATION_INFO, 5000)
-        else:
-            xbmcgui.Dialog().notification("Error", "Failed to add program", xbmcgui.NOTIFICATION_ERROR, 5000)
+        self.add_program(title, year, description, image, fanart, clearlogo, path)
+        xbmcgui.Dialog().notification("Success", f"Added program: {title}", xbmcgui.NOTIFICATION_INFO, 5000)
 
     def show_programs(self):
         programs = self.get_programs()
