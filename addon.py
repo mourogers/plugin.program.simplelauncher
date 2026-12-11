@@ -108,12 +108,12 @@ class SimpleLauncher:
         # (key, label, browse type, file mask). No browse type means typed text.
         fields = [
             ('title', "Title", None, ''),
+            ('path', "Program", 1, ''),
             ('year', "Year", None, ''),
             ('description', "Description", None, ''),
             ('image', "Thumbnail", 2, ".jpg|.png"),
             ('fanart', "Fanart", 2, ".jpg|.png"),
             ('clearlogo', "Clearlogo", 2, ".png"),
-            ('path', "Program", 1, ''),
         ]
         dialog = xbmcgui.Dialog()
         selected = 0
