@@ -122,7 +122,17 @@ class SimpleLauncher:
         xbmcgui.Dialog().notification("Success", f"Removed program: {removed_program['title']}", xbmcgui.NOTIFICATION_INFO, 5000)
         self.refresh_view()
 
-    def launch_program(self, path):
+    def path_exists(self, path):
+        # URLs such as steam:// are not files, so there is nothing to check
+        if '://' in path and not path.startswith('special://'):
+            return True
+        path = xbmcvfs.translatePath(path)
+        if os.path.exists('/.flatpak-info'):
+            # Flatpak can't see every host folder, so ask the host
+            return subprocess.call(['flatpak-spawn', '--host', 'test', '-e', path]) == 0
+        return os.path.exists(path)
+
+    def mark_played(self, path):
         programs = self.get_programs()
         for program in programs:
             if program['path'] == path:
@@ -131,8 +141,23 @@ class SimpleLauncher:
         self.save_programs(programs, backup=False)
         self.refresh_view()
 
+    def notify_launch_error(self, message):
+        xbmc.log(f"Simple Launcher: {message}", level=xbmc.LOGERROR)
+        xbmcgui.Dialog().notification("Could not launch", message, xbmcgui.NOTIFICATION_ERROR, 5000)
+
+    def launch_program(self, path):
+        # Windows also accepts things that aren't files, so there we just try
+        # to start it and report a failure
+        if not xbmc.getCondVisibility('system.platform.windows') and not self.path_exists(path):
+            self.notify_launch_error(f"File not found: {path}")
+            return
+
         if xbmc.getCondVisibility('system.platform.windows'):
-            os.startfile(path)
+            try:
+                os.startfile(path)
+            except OSError as e:
+                self.notify_launch_error(str(e))
+                return
         elif xbmc.getCondVisibility('system.platform.linux'):
             try:
                 import os
@@ -189,6 +214,8 @@ class SimpleLauncher:
                 
         elif xbmc.getCondVisibility('system.platform.osx'):
             subprocess.Popen(['open', path])
+
+        self.mark_played(path)
 
     def refresh_view(self):
         xbmc.executebuiltin('Container.Refresh')
