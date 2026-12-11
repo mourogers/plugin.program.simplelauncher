@@ -10,7 +10,6 @@ import subprocess
 import sys
 import urllib.parse
 import time
-import subprocess
 
 class SimpleLauncher:
     def __init__(self):
@@ -145,6 +144,21 @@ class SimpleLauncher:
         xbmc.log(f"Simple Launcher: {message}", level=xbmc.LOGERROR)
         xbmcgui.Dialog().notification("Could not launch", message, xbmcgui.NOTIFICATION_ERROR, 5000)
 
+    def launch_linux(self, path):
+        target = xbmcvfs.translatePath(path) if path.startswith('special://') else path
+
+        if not os.path.exists('/.flatpak-info'):
+            command = ['xdg-open', target]
+        elif target.endswith('.desktop'):
+            # gio reads the shortcut the way the desktop does. Needs the
+            # Flatpak to have session bus access.
+            command = ['flatpak-spawn', '--host', 'gio', 'launch', target]
+        else:
+            command = ['flatpak-spawn', '--host', 'xdg-open', target]
+
+        xbmc.log(f"Simple Launcher: running {command}", level=xbmc.LOGINFO)
+        subprocess.Popen(command)
+
     def launch_program(self, path):
         # Windows also accepts things that aren't files, so there we just try
         # to start it and report a failure
@@ -159,59 +173,7 @@ class SimpleLauncher:
                 self.notify_launch_error(str(e))
                 return
         elif xbmc.getCondVisibility('system.platform.linux'):
-            try:
-                import os
-                import re
-                import subprocess
-                
-                xbmc.log(f"Attempting to launch desktop file: {path}", level=xbmc.LOGINFO)
-                
-                # Parse the .desktop file to extract the Exec command
-                try:
-                    with open(path, 'r') as f:
-                        desktop_content = f.readlines()
-                    
-                    exec_cmd = None
-                    for line in desktop_content:
-                        if line.startswith('Exec='):
-                            exec_cmd = line[5:].strip()
-                            break
-                    
-                    if exec_cmd:
-                        xbmc.log(f"Found Exec command: {exec_cmd}", level=xbmc.LOGINFO)
-                        
-                        # Check if it's a Steam URL
-                        if 'steam://' in exec_cmd:
-                            xbmc.log("Detected Steam URL, handling specifically", level=xbmc.LOGINFO)
-                            
-                            # Extract the Steam URL
-                            steam_url_match = re.search(r'steam://\S+', exec_cmd)
-                            if steam_url_match:
-                                steam_url = steam_url_match.group(0)
-                                xbmc.log(f"Extracted Steam URL: {steam_url}", level=xbmc.LOGINFO)
-                                
-                                # Launch the Steam URL using flatpak-spawn
-                                subprocess.Popen(['flatpak-spawn', '--host', 'xdg-open', steam_url])
-                                xbmc.log(f"Launched Steam URL with xdg-open: {steam_url}", level=xbmc.LOGINFO)
-                            else:
-                                # If we couldn't extract the URL, just run the command
-                                subprocess.Popen(['flatpak-spawn', '--host', 'sh', '-c', exec_cmd])
-                                xbmc.log(f"Launched full command: {exec_cmd}", level=xbmc.LOGINFO)
-                        else:
-                            # Not a Steam URL, just run the command normally
-                            subprocess.Popen(['flatpak-spawn', '--host', 'sh', '-c', exec_cmd])
-                            xbmc.log(f"Launched command: {exec_cmd}", level=xbmc.LOGINFO)
-                    else:
-                        xbmc.log("No Exec line found in .desktop file, falling back to xdg-open", level=xbmc.LOGERROR)
-                        subprocess.Popen(['flatpak-spawn', '--host', 'xdg-open', path])
-                except Exception as e:
-                    xbmc.log(f"Error processing .desktop file: {e}", level=xbmc.LOGERROR)
-                    # Fall back to xdg-open
-                    subprocess.Popen(['flatpak-spawn', '--host', 'xdg-open', path])
-            except Exception as e:
-                xbmc.log(f"All launch methods failed: {e}", level=xbmc.LOGERROR)
-                print(f"An error occurred while trying to launch: {e}")
-                
+            self.launch_linux(path)
         elif xbmc.getCondVisibility('system.platform.osx'):
             subprocess.Popen(['open', path])
 
