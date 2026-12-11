@@ -5,6 +5,7 @@ import xbmcvfs
 import xbmcplugin
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.parse
@@ -21,14 +22,27 @@ class SimpleLauncher:
         self.programs_file = os.path.join(self.data_path, 'programs.json')
 
     def get_programs(self):
-        if os.path.exists(self.programs_file):
+        if not os.path.exists(self.programs_file):
+            return []
+        try:
+            # utf-8-sig also accepts the marker some Windows editors add
+            with open(self.programs_file, 'r', encoding='utf-8-sig') as f:
+                return json.load(f)
+        except UnicodeDecodeError:
+            # Hand-edited and saved in the system's own encoding
             with open(self.programs_file, 'r') as f:
                 return json.load(f)
-        return []
 
-    def save_programs(self, programs):
-        with open(self.programs_file, 'w') as f:
-            json.dump(programs, f)
+    def save_programs(self, programs, backup=True):
+        # Write a new file and swap it in, so a crash can't leave half a library
+        temp_file = self.programs_file + '.tmp'
+        with open(temp_file, 'w', encoding='utf-8') as f:
+            json.dump(programs, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        if backup and os.path.exists(self.programs_file):
+            shutil.copyfile(self.programs_file, self.programs_file + '.bak')
+        os.replace(temp_file, self.programs_file)
 
     def find_program(self, programs, path, title):
         # The list on screen is sorted differently from the file, so look the
@@ -114,7 +128,7 @@ class SimpleLauncher:
             if program['path'] == path:
                 program['lastplayed'] = int(time.time())
                 break
-        self.save_programs(programs)
+        self.save_programs(programs, backup=False)
         self.refresh_view()
 
         if xbmc.getCondVisibility('system.platform.windows'):
