@@ -15,6 +15,9 @@ This lets Kodi run programs outside its sandbox.
 
 ## Changes
 
+### 1.1.0
+- Edit shows a menu of fields, so you can change just one
+
 ### 1.0.22
 - Fixed Edit and Remove acting on the wrong game
 - Editing: an empty or cancelled prompt keeps the old value; cancelling the title stops the edit

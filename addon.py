@@ -69,47 +69,51 @@ class SimpleLauncher:
         self.refresh_view()
 
     def edit_program(self, path, title):
-        programs = self.get_programs()
-        index = self.find_program(programs, path, title)
-        if index is None:
-            return
-        program = programs[index]
+        # (key, label, browse type, file mask). No browse type means typed text.
+        fields = [
+            ('title', "Title", None, ''),
+            ('year', "Year", None, ''),
+            ('description', "Description", None, ''),
+            ('image', "Thumbnail", 2, ".jpg|.png"),
+            ('fanart', "Fanart", 2, ".jpg|.png"),
+            ('clearlogo', "Clearlogo", 2, ".png"),
+            ('path', "Program", 1, ''),
+        ]
         dialog = xbmcgui.Dialog()
+        selected = 0
+        changed = False
 
-        # Kodi returns an empty value when a prompt is cancelled, so an empty
-        # answer keeps what was there. Cancelling the title stops the edit.
-        title = dialog.input("Enter program title", defaultt=program['title'])
-        if not title:
-            return
+        while True:
+            programs = self.get_programs()
+            index = self.find_program(programs, path, title)
+            if index is None:
+                return
+            program = programs[index]
 
-        def ask(key, heading):
+            choices = [f"{label}: {program.get(key, '')}" for key, label, _, _ in fields]
+            selected = dialog.select(f"Edit {title}", choices, preselect=selected)
+            if selected < 0:  # backed out of the menu
+                break
+
+            key, label, kind, mask = fields[selected]
             old = program.get(key, '')
-            return dialog.input(heading, defaultt=old) or old
+            if kind is None:
+                new = dialog.input(f"Enter {label.lower()}", defaultt=old)
+            else:
+                new = dialog.browse(kind, f"Select {label.lower()}", "files", mask, defaultt=old)
 
-        def pick(key, kind, heading, mask=''):
-            old = program.get(key, '')
-            return dialog.browse(kind, heading, "files", mask, defaultt=old) or old
+            # Kodi returns an empty value when cancelled, so keep what was there
+            if not new or new == old:
+                continue
 
-        year = ask('year', "Enter year")
-        description = ask('description', "Enter description")
-        image = pick('image', 2, "Select thumbnail image", ".jpg|.png")
-        fanart = pick('fanart', 2, "Select fanart image", ".jpg|.png")
-        clearlogo = pick('clearlogo', 2, "Select clearlogo image", ".png")
-        path = pick('path', 1, "Select program")
+            program[key] = new
+            # One backup per visit to this menu, so it holds the game as it was
+            self.save_programs(programs, backup=not changed)
+            changed = True
+            path, title = program['path'], program['title']
 
-        # update() keeps any extra fields added by hand
-        program.update({
-            'title': title,
-            'year': year,
-            'description': description,
-            'image': image,
-            'fanart': fanart,
-            'clearlogo': clearlogo,
-            'path': path
-        })
-        self.save_programs(programs)
-        xbmcgui.Dialog().notification("Success", f"Updated program: {title}", xbmcgui.NOTIFICATION_INFO, 5000)
-        self.refresh_view()
+        if changed:
+            self.refresh_view()
 
     def remove_program(self, path, title):
         programs = self.get_programs()
