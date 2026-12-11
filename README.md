@@ -34,7 +34,7 @@ Play history is kept separately in `history.json`, so launching a game never cha
 In the add-on's settings, choose an artwork folder containing any of `boxfronts`, `fanarts` and `clearlogos`. A `.jpg` or `.png` named after a game is used when that game's `image`, `fanart` or `clearlogo` is blank or missing. Case, spaces and punctuation are ignored.
 
 ## Importing from Steam (Linux)
-Choose **Import from Steam** from a game's context menu, or from the list when it's empty, and tick the games to add. Games already listed are left out. Imported games use the art Steam has downloaded unless you set your own.
+Choose **Import from Steam** from a game's context menu, or from the list when it's empty, and tick the games to add. Non-Steam games added to Steam are included; hidden games and missing programs are not. Games already listed are left out. Imported games use the art Steam has downloaded unless you set your own.
 
 ## Flatpak Kodi
 Launching programs from the Flatpak version of Kodi needs session bus access:
@@ -46,7 +46,7 @@ This lets Kodi run programs outside its sandbox.
 ## Changes
 
 ### 1.2.0
-- Linux: import installed Steam games, with their art
+- Linux: import installed Steam and non-Steam games, with any art Steam has
 
 ### 1.1.0
 - **Add New Program has moved:** it's now **Add Game** in each game's context menu. The item only appears in the list when there are no games

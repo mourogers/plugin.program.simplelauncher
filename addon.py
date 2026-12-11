@@ -270,14 +270,17 @@ class SimpleLauncher:
         # Leave out games already listed, whether added by import or by hand
         ids = {steam.app_id(text(p, 'path')) for p in programs}
         titles = {match_key(text(p, 'title')) for p in programs}
-        games = [(appid, title) for appid, title in steam.installed_games(root)
-                 if appid not in ids and match_key(title) not in titles]
+        found = [(appid, title, title) for appid, title in steam.installed_games(root)]
+        found += [(appid, title, f"{title} (non-Steam)") for appid, title in steam.shortcut_games(root)]
+        games = sorted((game for game in found
+                        if game[0] not in ids and match_key(game[1]) not in titles),
+                       key=lambda game: game[1].lower())
 
         dialog = xbmcgui.Dialog()
         if not games:
             dialog.notification("Import from Steam", "No new games found", xbmcgui.NOTIFICATION_INFO, 5000)
             return
-        chosen = dialog.multiselect("Import from Steam", [title for _, title in games])
+        chosen = dialog.multiselect("Import from Steam", [label for _, _, label in games])
         if not chosen:
             return
 

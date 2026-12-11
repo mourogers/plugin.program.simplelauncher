@@ -3,8 +3,10 @@
 None of these files are a public interface, so anything missing or unexpected
 is skipped rather than treated as an error.
 """
+import glob
 import os
 import re
+import struct
 
 URL = 'steam://rungameid/'
 
@@ -60,6 +62,66 @@ def installed_games(root):
                 games[appid[0]] = re.sub('[™®©]', '', title[0]).strip()
     return sorted(games.items(), key=lambda game: game[1].lower())
 
+def read_binary(data, i=0):
+    """Steam's binary key/value format, as far as shortcuts.vdf uses it."""
+    values = {}
+    while data[i] != 8:  # 8 ends a group
+        kind = data[i]
+        end = data.index(0, i + 1)
+        key = data[i + 1:end].decode('utf-8', 'replace').lower()  # case varies
+        i = end + 1
+        if kind == 0:  # group
+            values[key], i = read_binary(data, i)
+        elif kind == 1:  # text
+            end = data.index(0, i)
+            values[key] = data[i:end].decode('utf-8', 'replace')
+            i = end + 1
+        elif kind == 2:  # 32-bit number
+            values[key] = struct.unpack_from('<I', data, i)[0]
+            i += 4
+        else:
+            raise ValueError(f"unknown type {kind}")
+    return values, i + 1
+
+def is_missing(exe):
+    # Only judge folders that Flatpak Kodi can see as they are. Elsewhere, such
+    # as /usr, it sees its own files and not the computer's.
+    path = exe.strip('"')
+    visible = ('/home/', '/var/home/', '/run/media/', '/media/', '/mnt/')
+    return path.startswith(visible) and not os.path.exists(path)
+
+def shortcut_games(root):
+    """(id, name) of the non-Steam games added to Steam, by name."""
+    games = {}
+    for file in glob.glob(os.path.join(glob.escape(root), 'userdata', '*', 'config', 'shortcuts.vdf')):
+        try:
+            with open(file, 'rb') as f:
+                shortcuts = read_binary(f.read() + b'\x08')[0].get('shortcuts', {})
+            for entry in shortcuts.values():
+                name = re.sub(r'\.exe$', '', entry.get('appname', ''), flags=re.IGNORECASE).strip()
+                short_id = entry.get('appid')
+                if name and short_id and not entry.get('ishidden') and not is_missing(entry.get('exe', '')):
+                    # steam://rungameid/ takes a longer id for these
+                    games[str((short_id << 32) | 0x02000000)] = name
+        except (OSError, ValueError, IndexError, AttributeError, TypeError, struct.error):
+            continue
+    return sorted(games.items(), key=lambda game: game[1].lower())
+
+def custom_art(root, appid):
+    """Art set by hand or by another program, which Steam shows over its own."""
+    number = int(appid)
+    if number > 0xFFFFFFFF:  # non-Steam games file art under the short id
+        number >>= 32
+    names = {'image': f'{number}p', 'fanart': f'{number}_hero', 'clearlogo': f'{number}_logo'}
+    result = {}
+    for kind, name in names.items():
+        for extension in ('.png', '.jpg'):
+            found = glob.glob(os.path.join(glob.escape(root), 'userdata', '*', 'config', 'grid', name + extension))
+            if found:
+                result[kind] = found[0]
+                break
+    return result
+
 def app_id(path):
     """The app id in a steam:// path, or None."""
     if not path.startswith(URL):
@@ -80,4 +142,5 @@ def art(root, appid):
             if name in found:
                 result[kind] = found[name]
                 break
+    result.update(custom_art(root, appid))
     return result
