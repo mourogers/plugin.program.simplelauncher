@@ -63,30 +63,40 @@ class SimpleLauncher:
         program = programs[index]
         dialog = xbmcgui.Dialog()
 
+        # Kodi returns an empty value when a prompt is cancelled, so an empty
+        # answer keeps what was there. Cancelling the title stops the edit.
         title = dialog.input("Enter program title", defaultt=program['title'])
-        year = dialog.input("Enter year", defaultt=program['year'])
-        description = dialog.input("Enter description", defaultt=program['description'])
-        image = dialog.browse(2, "Select thumbnail image", "files", ".jpg|.png", defaultt=program['image'])
-        fanart = dialog.browse(2, "Select fanart image", "files", ".jpg|.png", defaultt=program['fanart'])
-        clearlogo = dialog.browse(2, "Select clearlogo image", "files", ".png", defaultt=program.get('clearlogo', ''))
-        path = dialog.browse(1, "Select program", "files", defaultt=program['path'])
+        if not title:
+            return
 
-        if title and path:
-            programs[index] = {
-                'title': title,
-                'year': year,
-                'description': description,
-                'image': image,
-                'fanart': fanart,
-                'clearlogo': clearlogo,
-                'path': path,
-                'lastplayed': program['lastplayed']
-            }
-            self.save_programs(programs)
-            xbmcgui.Dialog().notification("Success", f"Updated program: {title}", xbmcgui.NOTIFICATION_INFO, 5000)
-            self.refresh_view()
-        else:
-            xbmcgui.Dialog().notification("Error", "Failed to update program", xbmcgui.NOTIFICATION_ERROR, 5000)
+        def ask(key, heading):
+            old = program.get(key, '')
+            return dialog.input(heading, defaultt=old) or old
+
+        def pick(key, kind, heading, mask=''):
+            old = program.get(key, '')
+            return dialog.browse(kind, heading, "files", mask, defaultt=old) or old
+
+        year = ask('year', "Enter year")
+        description = ask('description', "Enter description")
+        image = pick('image', 2, "Select thumbnail image", ".jpg|.png")
+        fanart = pick('fanart', 2, "Select fanart image", ".jpg|.png")
+        clearlogo = pick('clearlogo', 2, "Select clearlogo image", ".png")
+        path = pick('path', 1, "Select program")
+
+        # update() keeps any extra fields added by hand
+        program.update({
+            'title': title,
+            'year': year,
+            'description': description,
+            'image': image,
+            'fanart': fanart,
+            'clearlogo': clearlogo,
+            'path': path
+        })
+        self.save_programs(programs)
+        xbmcgui.Dialog().notification("Success", f"Updated program: {title}", xbmcgui.NOTIFICATION_INFO, 5000)
+        self.refresh_view()
 
     def remove_program(self, path, title):
         programs = self.get_programs()
