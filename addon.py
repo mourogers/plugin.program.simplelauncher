@@ -19,6 +19,11 @@ def text(program, key):
     value = program.get(key)
     return '' if value is None else str(value)
 
+def match_key(name):
+    # Ignore case, spaces and punctuation, so "Baldur's Gate 3" matches
+    # "baldurs gate 3.png". File names can't hold some characters titles can.
+    return ''.join(c for c in name.lower() if c.isalnum())
+
 class SimpleLauncher:
     def __init__(self):
         self.addon = xbmcaddon.Addon()
@@ -231,6 +236,21 @@ class SimpleLauncher:
         except (TypeError, ValueError):
             return 0
 
+    def find_art(self, subfolder):
+        # Images in one artwork folder, by the game name they match
+        assets = self.addon.getSetting('assets_folder')
+        if not assets:
+            return {}
+        if not assets.endswith(('/', '\\')):
+            assets += '/'
+        folder = assets + subfolder + '/'
+        images = {}
+        for name in sorted(xbmcvfs.listdir(folder)[1]):
+            stem, extension = os.path.splitext(name)
+            if extension.lower() in ('.jpg', '.jpeg', '.png') and match_key(stem):
+                images[match_key(stem)] = folder + name
+        return images
+
     def refresh_view(self):
         xbmc.executebuiltin('Container.Refresh')
         xbmc.executebuiltin('RefreshRSS')  # This updates widgets
@@ -272,6 +292,10 @@ class SimpleLauncher:
 
         programs.sort(key=self.last_played, reverse=True)
 
+        boxfronts = self.find_art('boxfronts')
+        fanarts = self.find_art('fanarts')
+        clearlogos = self.find_art('clearlogos')
+
         if not is_widget:
             list_item = xbmcgui.ListItem(label="[COLOR green]Add New Program[/COLOR]")
             url = f"plugin://{self.addon.getAddonInfo('id')}/?action=add"
@@ -281,18 +305,21 @@ class SimpleLauncher:
             list_item = xbmcgui.ListItem(label=text(program, 'title'))
 
             # Expanded art dictionary to include clearlogo
-            image = text(program, 'image')
+            # Paths in programs.json win; blank ones are looked up by title
+            key = match_key(text(program, 'title'))
+            image = text(program, 'image') or boxfronts.get(key, '')
             art_dict = {
                 'thumb': image,
                 'icon': image,
                 'poster': image,
                 'landscape': image,
-                'fanart': text(program, 'fanart')
+                'fanart': text(program, 'fanart') or fanarts.get(key, '')
             }
 
             # Add clearlogo if it exists
-            if text(program, 'clearlogo'):
-                art_dict['clearlogo'] = text(program, 'clearlogo')
+            clearlogo = text(program, 'clearlogo') or clearlogos.get(key, '')
+            if clearlogo:
+                art_dict['clearlogo'] = clearlogo
 
             list_item.setArt(art_dict)
 

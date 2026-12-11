@@ -10,6 +10,9 @@ Each game needs only a `title` and a `path`. In Windows paths, write `\\` or `/`
 
 Play history is kept separately in `history.json`, so launching a game never changes `programs.json`.
 
+## Artwork by title
+In the add-on's settings, choose an artwork folder containing any of `boxfronts`, `fanarts` and `clearlogos`. A `.jpg` or `.png` named after a game is used when that game's `image`, `fanart` or `clearlogo` is blank or missing. Case, spaces and punctuation are ignored.
+
 ## Flatpak Kodi
 Launching programs from the Flatpak version of Kodi needs session bus access:
 
@@ -22,6 +25,7 @@ This lets Kodi run programs outside its sandbox.
 ### 1.1.0
 - Edit shows a menu of fields, so you can change just one
 - Only `title` and `path` are required
+- Blank artwork is found by title in an artwork folder
 - A mistake in `programs.json` is reported with its line number
 - Play history is stored in its own file; dates from older versions are still used
 
