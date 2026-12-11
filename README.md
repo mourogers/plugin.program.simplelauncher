@@ -26,6 +26,7 @@ This lets Kodi run programs outside its sandbox.
 - Edit shows a menu of fields, so you can change just one
 - Only `title` and `path` are required
 - Blank artwork is found by title in an artwork folder
+- Home screen widgets reload after launching or changing a game
 - A mistake in `programs.json` is reported with its line number
 - Play history is stored in its own file; dates from older versions are still used
 

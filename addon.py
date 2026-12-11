@@ -253,7 +253,9 @@ class SimpleLauncher:
 
     def refresh_view(self):
         xbmc.executebuiltin('Container.Refresh')
-        xbmc.executebuiltin('RefreshRSS')  # This updates widgets
+        # Kodi reloads video widgets after a library scan. Scanning a folder
+        # that doesn't exist triggers that without touching the library.
+        xbmc.executebuiltin('UpdateLibrary(video,special://home/simplelauncher-refresh/)')
 
     def add_program_dialog(self):
         self.get_programs()  # report a broken file before asking seven questions
