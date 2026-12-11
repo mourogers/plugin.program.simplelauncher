@@ -43,6 +43,9 @@ This lets Kodi run programs outside its sandbox.
 ## Changes
 
 ### 1.1.0
+- **Add New Program has moved:** it's now **Add Game** in each game's context menu. The item only appears in the list when there are no games
+- Edit and Remove are available from home screen widgets too
+- Remove asks for confirmation
 - Edit shows a menu of fields, so you can change just one
 - Only `title` and `path` are required
 - Blank artwork is found by title in an artwork folder

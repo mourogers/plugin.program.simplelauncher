@@ -159,6 +159,8 @@ class SimpleLauncher:
         index = self.find_program(programs, path, title)
         if index is None:
             return
+        if not xbmcgui.Dialog().yesno("Remove game", f"Remove {title} from the list?"):
+            return
         removed_program = programs.pop(index)
         self.save_programs(programs)
         xbmcgui.Dialog().notification("Success", f"Removed program: {text(removed_program, 'title')}", xbmcgui.NOTIFICATION_INFO, 5000)
@@ -298,10 +300,13 @@ class SimpleLauncher:
         fanarts = self.find_art('fanarts')
         clearlogos = self.find_art('clearlogos')
 
-        if not is_widget:
-            list_item = xbmcgui.ListItem(label="[COLOR green]Add New Program[/COLOR]")
-            url = f"plugin://{self.addon.getAddonInfo('id')}/?action=add"
-            listing.append((url, list_item, True))
+        plugin_url = f"plugin://{self.addon.getAddonInfo('id')}/"
+
+        # Adding is on each game's context menu. With no games there is no menu
+        # to open, so offer it as an item instead.
+        if not programs:
+            list_item = xbmcgui.ListItem(label="[COLOR green]Add Game[/COLOR]")
+            listing.append((f"{plugin_url}?action=add", list_item, False))
 
         for program in programs:
             list_item = xbmcgui.ListItem(label=text(program, 'title'))
@@ -336,15 +341,15 @@ class SimpleLauncher:
                 info['lastplayed'] = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(played))
             list_item.setInfo('video', info)
 
-            if not is_widget:
-                game = urllib.parse.urlencode({'path': text(program, 'path'), 'title': text(program, 'title')},
-                                              quote_via=urllib.parse.quote, safe='')
-                list_item.addContextMenuItems([
-                    ('Edit', f'RunPlugin(plugin://{self.addon.getAddonInfo("id")}/?action=edit&{game})'),
-                    ('Remove', f'RunPlugin(plugin://{self.addon.getAddonInfo("id")}/?action=remove&{game})')
-                ])
+            game = urllib.parse.urlencode({'path': text(program, 'path'), 'title': text(program, 'title')},
+                                          quote_via=urllib.parse.quote, safe='')
+            list_item.addContextMenuItems([
+                ('Add Game', f'RunPlugin({plugin_url}?action=add)'),
+                ('Edit', f'RunPlugin({plugin_url}?action=edit&{game})'),
+                ('Remove', f'RunPlugin({plugin_url}?action=remove&{game})')
+            ])
 
-            url = f"plugin://{self.addon.getAddonInfo('id')}/?action=launch&path={urllib.parse.quote(text(program, 'path'))}"
+            url = f"{plugin_url}?action=launch&path={urllib.parse.quote(text(program, 'path'))}"
             listing.append((url, list_item, False))
 
         xbmcplugin.addDirectoryItems(handle=int(sys.argv[1]), items=listing, totalItems=len(listing))
