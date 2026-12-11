@@ -30,6 +30,16 @@ class SimpleLauncher:
         with open(self.programs_file, 'w') as f:
             json.dump(programs, f)
 
+    def find_program(self, programs, path, title):
+        # The list on screen is sorted differently from the file, so look the
+        # game up by what it is, not by its position.
+        for index, program in enumerate(programs):
+            if program.get('path') == path and program.get('title') == title:
+                return index
+        xbmcgui.Dialog().notification("Error", "Program not found", xbmcgui.NOTIFICATION_ERROR, 5000)
+        self.refresh_view()
+        return None
+
     def add_program(self, title, year, description, image, fanart, clearlogo, path):
         programs = self.get_programs()
         programs.append({
@@ -45,8 +55,11 @@ class SimpleLauncher:
         self.save_programs(programs)
         self.refresh_view()
 
-    def edit_program(self, index):
+    def edit_program(self, path, title):
         programs = self.get_programs()
+        index = self.find_program(programs, path, title)
+        if index is None:
+            return
         program = programs[index]
         dialog = xbmcgui.Dialog()
 
@@ -75,8 +88,11 @@ class SimpleLauncher:
         else:
             xbmcgui.Dialog().notification("Error", "Failed to update program", xbmcgui.NOTIFICATION_ERROR, 5000)
 
-    def remove_program(self, index):
+    def remove_program(self, path, title):
         programs = self.get_programs()
+        index = self.find_program(programs, path, title)
+        if index is None:
+            return
         removed_program = programs.pop(index)
         self.save_programs(programs)
         xbmcgui.Dialog().notification("Success", f"Removed program: {removed_program['title']}", xbmcgui.NOTIFICATION_INFO, 5000)
@@ -185,7 +201,7 @@ class SimpleLauncher:
             url = f"plugin://{self.addon.getAddonInfo('id')}/?action=add"
             listing.append((url, list_item, True))
 
-        for index, program in enumerate(programs):
+        for program in programs:
             list_item = xbmcgui.ListItem(label=program['title'])
 
             # Expanded art dictionary to include clearlogo
@@ -211,9 +227,11 @@ class SimpleLauncher:
             })
 
             if not is_widget:
+                game = urllib.parse.urlencode({'path': program['path'], 'title': program['title']},
+                                              quote_via=urllib.parse.quote, safe='')
                 list_item.addContextMenuItems([
-                    ('Edit', f'RunPlugin(plugin://{self.addon.getAddonInfo("id")}/?action=edit&index={index})'),
-                    ('Remove', f'RunPlugin(plugin://{self.addon.getAddonInfo("id")}/?action=remove&index={index})')
+                    ('Edit', f'RunPlugin(plugin://{self.addon.getAddonInfo("id")}/?action=edit&{game})'),
+                    ('Remove', f'RunPlugin(plugin://{self.addon.getAddonInfo("id")}/?action=remove&{game})')
                 ])
 
             url = f"plugin://{self.addon.getAddonInfo('id')}/?action=launch&path={urllib.parse.quote(program['path'])}"
@@ -228,12 +246,12 @@ if __name__ == '__main__':
     launcher = SimpleLauncher()
     params = dict(urllib.parse.parse_qsl(sys.argv[2][1:]))
     if params.get('action') == 'launch':
-        launcher.launch_program(urllib.parse.unquote(params['path']))
+        launcher.launch_program(params['path'])
     elif params.get('action') == 'add':
         launcher.add_program_dialog()
     elif params.get('action') == 'edit':
-        launcher.edit_program(int(params['index']))
+        launcher.edit_program(params['path'], params['title'])
     elif params.get('action') == 'remove':
-        launcher.remove_program(int(params['index']))
+        launcher.remove_program(params['path'], params['title'])
     else:
         launcher.show_programs()
