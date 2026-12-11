@@ -27,6 +27,8 @@ class SimpleLauncher:
         if not os.path.exists(self.data_path):
             os.makedirs(self.data_path)
         self.programs_file = os.path.join(self.data_path, 'programs.json')
+        self.history_file = os.path.join(self.data_path, 'history.json')
+        self.history = self.get_history()
 
     def get_programs(self):
         if not os.path.exists(self.programs_file):
@@ -49,16 +51,29 @@ class SimpleLauncher:
             raise LibraryError("programs.json must be a list of games: [ {...}, {...} ]")
         return programs
 
-    def save_programs(self, programs, backup=True):
-        # Write a new file and swap it in, so a crash can't leave half a library
-        temp_file = self.programs_file + '.tmp'
+    def write_json(self, file, data, backup=False):
+        # Write a new file and swap it in, so a crash can't leave half a file
+        temp_file = file + '.tmp'
         with open(temp_file, 'w', encoding='utf-8') as f:
-            json.dump(programs, f, indent=2, ensure_ascii=False)
+            json.dump(data, f, indent=2, ensure_ascii=False)
             f.flush()
             os.fsync(f.fileno())
-        if backup and os.path.exists(self.programs_file):
-            shutil.copyfile(self.programs_file, self.programs_file + '.bak')
-        os.replace(temp_file, self.programs_file)
+        if backup and os.path.exists(file):
+            shutil.copyfile(file, file + '.bak')
+        os.replace(temp_file, file)
+
+    def save_programs(self, programs, backup=True):
+        self.write_json(self.programs_file, programs, backup)
+
+    def get_history(self):
+        # When each game was last played, by path. It's kept apart from
+        # programs.json so that launching never rewrites a file you're editing.
+        try:
+            with open(self.history_file, 'r', encoding='utf-8') as f:
+                history = json.load(f)
+            return history if isinstance(history, dict) else {}
+        except (OSError, ValueError):
+            return {}
 
     def find_program(self, programs, path, title):
         # The list on screen is sorted differently from the file, so look the
@@ -79,8 +94,7 @@ class SimpleLauncher:
             'image': image,
             'fanart': fanart,
             'clearlogo': clearlogo,
-            'path': path,
-            'lastplayed': 0
+            'path': path
         })
         self.save_programs(programs)
         self.refresh_view()
@@ -124,6 +138,9 @@ class SimpleLauncher:
                 continue
 
             program[key] = new
+            if key == 'path' and old in self.history:
+                self.history[new] = self.history[old]
+                self.write_json(self.history_file, self.history)
             # One backup per visit to this menu, so it holds the game as it was
             self.save_programs(programs, backup=not changed)
             changed = True
@@ -158,12 +175,8 @@ class SimpleLauncher:
         return os.path.exists(path)
 
     def mark_played(self, path):
-        programs = self.get_programs()
-        for program in programs:
-            if text(program, 'path') == path:
-                program['lastplayed'] = int(time.time())
-                break
-        self.save_programs(programs, backup=False)
+        self.history[path] = int(time.time())
+        self.write_json(self.history_file, self.history)
         self.refresh_view()
 
     def notify_launch_error(self, message):
@@ -211,8 +224,10 @@ class SimpleLauncher:
         self.mark_played(path)
 
     def last_played(self, program):
+        # 'lastplayed' in programs.json is from older versions
+        played = self.history.get(text(program, 'path'), program.get('lastplayed'))
         try:
-            return int(program.get('lastplayed') or 0)
+            return int(played or 0)
         except (TypeError, ValueError):
             return 0
 

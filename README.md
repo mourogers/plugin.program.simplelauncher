@@ -6,6 +6,10 @@ Wildly untested.
 ## Editing the library by hand
 Games are stored in `programs.json` in the add-on's `addon_data` folder. The previous version is kept as `programs.json.bak` whenever a game is added, edited or removed.
 
+Each game needs only a `title` and a `path`. In Windows paths, write `\\` or `/` instead of a single `\`.
+
+Play history is kept separately in `history.json`, so launching a game never changes `programs.json`.
+
 ## Flatpak Kodi
 Launching programs from the Flatpak version of Kodi needs session bus access:
 
@@ -17,6 +21,9 @@ This lets Kodi run programs outside its sandbox.
 
 ### 1.1.0
 - Edit shows a menu of fields, so you can change just one
+- Only `title` and `path` are required
+- A mistake in `programs.json` is reported with its line number
+- Play history is stored in its own file; dates from older versions are still used
 
 ### 1.0.22
 - Fixed Edit and Remove acting on the wrong game
