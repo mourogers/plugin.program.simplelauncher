@@ -11,6 +11,8 @@ import sys
 import urllib.parse
 import time
 
+from resources.lib import steam
+
 class LibraryError(Exception):
     """programs.json can't be read. The message is shown to the user."""
 
@@ -253,6 +255,38 @@ class SimpleLauncher:
                 images[match_key(stem)] = folder + name
         return images
 
+    def steam_root(self):
+        # Linux only for now. Android also reports itself as Linux, but has no Steam.
+        if xbmc.getCondVisibility('system.platform.linux'):
+            return steam.find_root()
+        return None
+
+    def import_steam(self):
+        root = self.steam_root()
+        if not root:
+            return
+        programs = self.get_programs()
+
+        # Leave out games already listed, whether added by import or by hand
+        ids = {steam.app_id(text(p, 'path')) for p in programs}
+        titles = {match_key(text(p, 'title')) for p in programs}
+        games = [(appid, title) for appid, title in steam.installed_games(root)
+                 if appid not in ids and match_key(title) not in titles]
+
+        dialog = xbmcgui.Dialog()
+        if not games:
+            dialog.notification("Import from Steam", "No new games found", xbmcgui.NOTIFICATION_INFO, 5000)
+            return
+        chosen = dialog.multiselect("Import from Steam", [title for _, title in games])
+        if not chosen:
+            return
+
+        # Only what's required, so Steam's art is looked up and not copied in
+        programs.extend({'title': games[i][1], 'path': steam.URL + games[i][0]} for i in chosen)
+        self.save_programs(programs)
+        dialog.notification("Success", f"Games imported: {len(chosen)}", xbmcgui.NOTIFICATION_INFO, 5000)
+        self.refresh_view()
+
     def refresh_view(self):
         xbmc.executebuiltin('Container.Refresh')
         # Kodi reloads video widgets after a library scan. Scanning a folder
@@ -302,29 +336,37 @@ class SimpleLauncher:
 
         plugin_url = f"plugin://{self.addon.getAddonInfo('id')}/"
 
+        steam_root = self.steam_root()
+
         # Adding is on each game's context menu. With no games there is no menu
         # to open, so offer it as an item instead.
         if not programs:
             list_item = xbmcgui.ListItem(label="[COLOR green]Add Game[/COLOR]")
             listing.append((f"{plugin_url}?action=add", list_item, False))
+            if steam_root:
+                list_item = xbmcgui.ListItem(label="[COLOR green]Import from Steam[/COLOR]")
+                listing.append((f"{plugin_url}?action=import_steam", list_item, False))
 
         for program in programs:
             list_item = xbmcgui.ListItem(label=text(program, 'title'))
 
             # Expanded art dictionary to include clearlogo
-            # Paths in programs.json win; blank ones are looked up by title
+            # Paths in programs.json win. Blank ones are looked up by title in
+            # the artwork folder, then in Steam's own art.
             key = match_key(text(program, 'title'))
-            image = text(program, 'image') or boxfronts.get(key, '')
+            appid = steam.app_id(text(program, 'path'))
+            steam_art = steam.art(steam_root, appid) if steam_root and appid else {}
+            image = text(program, 'image') or boxfronts.get(key) or steam_art.get('image', '')
             art_dict = {
                 'thumb': image,
                 'icon': image,
                 'poster': image,
                 'landscape': image,
-                'fanart': text(program, 'fanart') or fanarts.get(key, '')
+                'fanart': text(program, 'fanart') or fanarts.get(key) or steam_art.get('fanart', '')
             }
 
             # Add clearlogo if it exists
-            clearlogo = text(program, 'clearlogo') or clearlogos.get(key, '')
+            clearlogo = text(program, 'clearlogo') or clearlogos.get(key) or steam_art.get('clearlogo', '')
             if clearlogo:
                 art_dict['clearlogo'] = clearlogo
 
@@ -343,8 +385,10 @@ class SimpleLauncher:
 
             game = urllib.parse.urlencode({'path': text(program, 'path'), 'title': text(program, 'title')},
                                           quote_via=urllib.parse.quote, safe='')
-            list_item.addContextMenuItems([
-                ('Add Game', f'RunPlugin({plugin_url}?action=add)'),
+            menu = [('Add Game', f'RunPlugin({plugin_url}?action=add)')]
+            if steam_root:
+                menu.append(('Import from Steam', f'RunPlugin({plugin_url}?action=import_steam)'))
+            list_item.addContextMenuItems(menu + [
                 ('Edit', f'RunPlugin({plugin_url}?action=edit&{game})'),
                 ('Remove', f'RunPlugin({plugin_url}?action=remove&{game})')
             ])
@@ -365,6 +409,8 @@ if __name__ == '__main__':
             launcher.launch_program(params['path'])
         elif params.get('action') == 'add':
             launcher.add_program_dialog()
+        elif params.get('action') == 'import_steam':
+            launcher.import_steam()
         elif params.get('action') == 'edit':
             launcher.edit_program(params['path'], params['title'])
         elif params.get('action') == 'remove':
