@@ -6,6 +6,26 @@ Wildly untested.
 ## Editing the library by hand
 Games are stored in `programs.json` in the add-on's `addon_data` folder. The previous version is kept as `programs.json.bak` whenever a game is added, edited or removed.
 
+A sample with one minimal entry and one using every field:
+
+```json
+[
+  {
+    "title": "Outlast",
+    "path": "/home/me/Desktop/Outlast.desktop"
+  },
+  {
+    "title": "Katamari Damacy",
+    "year": "2004",
+    "description": "Roll the katamari and make it bigger.",
+    "image": "/home/me/art/boxfronts/Katamari Damacy.jpg",
+    "fanart": "/home/me/art/fanarts/Katamari Damacy.jpg",
+    "clearlogo": "/home/me/art/clearlogos/Katamari Damacy.png",
+    "path": "C:/Games/Katamari Damacy.lnk"
+  }
+]
+```
+
 Each game needs only a `title` and a `path`. In Windows paths, write `\\` or `/` instead of a single `\`.
 
 Play history is kept separately in `history.json`, so launching a game never changes `programs.json`.
