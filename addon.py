@@ -128,7 +128,12 @@ class SimpleLauncher:
         path = xbmcvfs.translatePath(path)
         if os.path.exists('/.flatpak-info'):
             # Flatpak can't see every host folder, so ask the host
-            return subprocess.call(['flatpak-spawn', '--host', 'test', '-e', path]) == 0
+            # 3 means missing. Any other failure means we couldn't ask.
+            result = subprocess.call(['flatpak-spawn', '--host', 'sh', '-c',
+                                      'test -e "$1" || exit 3', 'sh', path])
+            if result not in (0, 3):
+                raise OSError("Kodi can't run programs outside Flatpak (see README)")
+            return result == 0
         return os.path.exists(path)
 
     def mark_played(self, path):
@@ -162,9 +167,14 @@ class SimpleLauncher:
     def launch_program(self, path):
         # Windows also accepts things that aren't files, so there we just try
         # to start it and report a failure
-        if not xbmc.getCondVisibility('system.platform.windows') and not self.path_exists(path):
-            self.notify_launch_error(f"File not found: {path}")
-            return
+        if not xbmc.getCondVisibility('system.platform.windows'):
+            try:
+                if not self.path_exists(path):
+                    self.notify_launch_error(f"File not found: {path}")
+                    return
+            except OSError as e:
+                self.notify_launch_error(str(e))
+                return
 
         if xbmc.getCondVisibility('system.platform.windows'):
             try:
