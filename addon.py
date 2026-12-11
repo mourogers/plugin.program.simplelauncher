@@ -11,6 +11,14 @@ import sys
 import urllib.parse
 import time
 
+class LibraryError(Exception):
+    """programs.json can't be read. The message is shown to the user."""
+
+def text(program, key):
+    # Hand-edited entries may leave fields out, or type a year as a number
+    value = program.get(key)
+    return '' if value is None else str(value)
+
 class SimpleLauncher:
     def __init__(self):
         self.addon = xbmcaddon.Addon()
@@ -24,13 +32,22 @@ class SimpleLauncher:
         if not os.path.exists(self.programs_file):
             return []
         try:
-            # utf-8-sig also accepts the marker some Windows editors add
-            with open(self.programs_file, 'r', encoding='utf-8-sig') as f:
-                return json.load(f)
+            try:
+                # utf-8-sig also accepts the marker some Windows editors add
+                with open(self.programs_file, 'r', encoding='utf-8-sig') as f:
+                    programs = json.load(f)
+            except UnicodeDecodeError:
+                # Hand-edited and saved in the system's own encoding
+                with open(self.programs_file, 'r') as f:
+                    programs = json.load(f)
+        except json.JSONDecodeError as e:
+            raise LibraryError(f"programs.json has a mistake at line {e.lineno}, column {e.colno} "
+                               f"(or just before it): {e.msg}")
         except UnicodeDecodeError:
-            # Hand-edited and saved in the system's own encoding
-            with open(self.programs_file, 'r') as f:
-                return json.load(f)
+            raise LibraryError("programs.json has characters that can't be read. Save it as UTF-8.")
+        if not isinstance(programs, list) or not all(isinstance(p, dict) for p in programs):
+            raise LibraryError("programs.json must be a list of games: [ {...}, {...} ]")
+        return programs
 
     def save_programs(self, programs, backup=True):
         # Write a new file and swap it in, so a crash can't leave half a library
@@ -47,7 +64,7 @@ class SimpleLauncher:
         # The list on screen is sorted differently from the file, so look the
         # game up by what it is, not by its position.
         for index, program in enumerate(programs):
-            if program.get('path') == path and program.get('title') == title:
+            if text(program, 'path') == path and text(program, 'title') == title:
                 return index
         xbmcgui.Dialog().notification("Error", "Program not found", xbmcgui.NOTIFICATION_ERROR, 5000)
         self.refresh_view()
@@ -90,13 +107,13 @@ class SimpleLauncher:
                 return
             program = programs[index]
 
-            choices = [f"{label}: {program.get(key, '')}" for key, label, _, _ in fields]
+            choices = [f"{label}: {text(program, key)}" for key, label, _, _ in fields]
             selected = dialog.select(f"Edit {title}", choices, preselect=selected)
             if selected < 0:  # backed out of the menu
                 break
 
             key, label, kind, mask = fields[selected]
-            old = program.get(key, '')
+            old = text(program, key)
             if kind is None:
                 new = dialog.input(f"Enter {label.lower()}", defaultt=old)
             else:
@@ -110,7 +127,7 @@ class SimpleLauncher:
             # One backup per visit to this menu, so it holds the game as it was
             self.save_programs(programs, backup=not changed)
             changed = True
-            path, title = program['path'], program['title']
+            path, title = text(program, 'path'), text(program, 'title')
 
         if changed:
             self.refresh_view()
@@ -122,7 +139,7 @@ class SimpleLauncher:
             return
         removed_program = programs.pop(index)
         self.save_programs(programs)
-        xbmcgui.Dialog().notification("Success", f"Removed program: {removed_program['title']}", xbmcgui.NOTIFICATION_INFO, 5000)
+        xbmcgui.Dialog().notification("Success", f"Removed program: {text(removed_program, 'title')}", xbmcgui.NOTIFICATION_INFO, 5000)
         self.refresh_view()
 
     def path_exists(self, path):
@@ -143,7 +160,7 @@ class SimpleLauncher:
     def mark_played(self, path):
         programs = self.get_programs()
         for program in programs:
-            if program['path'] == path:
+            if text(program, 'path') == path:
                 program['lastplayed'] = int(time.time())
                 break
         self.save_programs(programs, backup=False)
@@ -193,11 +210,18 @@ class SimpleLauncher:
 
         self.mark_played(path)
 
+    def last_played(self, program):
+        try:
+            return int(program.get('lastplayed') or 0)
+        except (TypeError, ValueError):
+            return 0
+
     def refresh_view(self):
         xbmc.executebuiltin('Container.Refresh')
         xbmc.executebuiltin('RefreshRSS')  # This updates widgets
 
     def add_program_dialog(self):
+        self.get_programs()  # report a broken file before asking seven questions
         dialog = xbmcgui.Dialog()
         title = dialog.input("Enter program title")
         if not title:
@@ -221,7 +245,17 @@ class SimpleLauncher:
 
         is_widget = xbmc.getCondVisibility('Window.IsActive(home)') == 1
 
-        programs.sort(key=lambda x: x['lastplayed'], reverse=True)
+        # A game needs a title and a path. Leave out any that don't, and say which.
+        incomplete = [str(number) for number, program in enumerate(programs, 1)
+                      if not (text(program, 'title') and text(program, 'path'))]
+        if incomplete:
+            programs = [p for p in programs if text(p, 'title') and text(p, 'path')]
+            if not is_widget:
+                xbmcgui.Dialog().notification("Missing title or path",
+                                              f"Skipped game number {', '.join(incomplete)} in programs.json",
+                                              xbmcgui.NOTIFICATION_ERROR, 8000)
+
+        programs.sort(key=self.last_played, reverse=True)
 
         if not is_widget:
             list_item = xbmcgui.ListItem(label="[COLOR green]Add New Program[/COLOR]")
@@ -229,39 +263,44 @@ class SimpleLauncher:
             listing.append((url, list_item, True))
 
         for program in programs:
-            list_item = xbmcgui.ListItem(label=program['title'])
+            list_item = xbmcgui.ListItem(label=text(program, 'title'))
 
             # Expanded art dictionary to include clearlogo
+            image = text(program, 'image')
             art_dict = {
-                'thumb': program['image'],
-                'icon': program['image'],
-                'poster': program['image'],
-                'landscape': program['image'],
-                'fanart': program['fanart']
+                'thumb': image,
+                'icon': image,
+                'poster': image,
+                'landscape': image,
+                'fanart': text(program, 'fanart')
             }
 
             # Add clearlogo if it exists
-            if program.get('clearlogo'):
-                art_dict['clearlogo'] = program['clearlogo']
+            if text(program, 'clearlogo'):
+                art_dict['clearlogo'] = text(program, 'clearlogo')
 
             list_item.setArt(art_dict)
 
-            list_item.setInfo('video', {
-                'title': program['title'],
-                'year': program['year'],
-                'plot': program['description'],
-                'lastplayed': time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(program['lastplayed']))
-            })
+            info = {
+                'title': text(program, 'title'),
+                'plot': text(program, 'description')
+            }
+            if text(program, 'year').isdigit():
+                info['year'] = int(text(program, 'year'))
+            played = self.last_played(program)
+            if played:
+                info['lastplayed'] = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(played))
+            list_item.setInfo('video', info)
 
             if not is_widget:
-                game = urllib.parse.urlencode({'path': program['path'], 'title': program['title']},
+                game = urllib.parse.urlencode({'path': text(program, 'path'), 'title': text(program, 'title')},
                                               quote_via=urllib.parse.quote, safe='')
                 list_item.addContextMenuItems([
                     ('Edit', f'RunPlugin(plugin://{self.addon.getAddonInfo("id")}/?action=edit&{game})'),
                     ('Remove', f'RunPlugin(plugin://{self.addon.getAddonInfo("id")}/?action=remove&{game})')
                 ])
 
-            url = f"plugin://{self.addon.getAddonInfo('id')}/?action=launch&path={urllib.parse.quote(program['path'])}"
+            url = f"plugin://{self.addon.getAddonInfo('id')}/?action=launch&path={urllib.parse.quote(text(program, 'path'))}"
             listing.append((url, list_item, False))
 
         xbmcplugin.addDirectoryItems(handle=int(sys.argv[1]), items=listing, totalItems=len(listing))
@@ -272,13 +311,20 @@ class SimpleLauncher:
 if __name__ == '__main__':
     launcher = SimpleLauncher()
     params = dict(urllib.parse.parse_qsl(sys.argv[2][1:]))
-    if params.get('action') == 'launch':
-        launcher.launch_program(params['path'])
-    elif params.get('action') == 'add':
-        launcher.add_program_dialog()
-    elif params.get('action') == 'edit':
-        launcher.edit_program(params['path'], params['title'])
-    elif params.get('action') == 'remove':
-        launcher.remove_program(params['path'], params['title'])
-    else:
-        launcher.show_programs()
+    try:
+        if params.get('action') == 'launch':
+            launcher.launch_program(params['path'])
+        elif params.get('action') == 'add':
+            launcher.add_program_dialog()
+        elif params.get('action') == 'edit':
+            launcher.edit_program(params['path'], params['title'])
+        elif params.get('action') == 'remove':
+            launcher.remove_program(params['path'], params['title'])
+        else:
+            launcher.show_programs()
+    except LibraryError as e:
+        xbmc.log(f"Simple Launcher: {e}", level=xbmc.LOGERROR)
+        if xbmc.getCondVisibility('Window.IsActive(home)') != 1:
+            xbmcgui.Dialog().ok("Simple Launcher", str(e))
+        if not params.get('action'):
+            xbmcplugin.endOfDirectory(int(sys.argv[1]), succeeded=False)
